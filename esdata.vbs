@@ -82,12 +82,14 @@ Function ESDataRead(filename)
 	Dim nodeStack: Set nodeStack = New DynArray
 	Dim nodeIndents: Set nodeIndents = New DynArray
 	Dim lastToken
+	Dim lastTokenEnded
 
 	Do Until stream.EOS
 		' Parse a single line of data.
 		indents = 0
 		foundData = False
 		isFirstDataChar = True
+		lastTokenEnded = True
 		openQuote = vbNullChar
 		Do
 			char = stream.ReadText(1)
@@ -107,7 +109,6 @@ Function ESDataRead(filename)
 					If isFirstDataChar Then
 						isFirstDataChar = False
 						Dim newNode: Set newNode = New DataNode
-						newNode.tokens.Push("")
 						If indents = 0 Then
 							ESDataRead.Push(newNode)
 							nodeStack.Stub 0, newNode
@@ -127,6 +128,10 @@ Function ESDataRead(filename)
 					' Decide what to do with the new character.
 					If char = """" Or char = "`" Then
 						If openQuote = vbNullChar Then
+							If lastTokenEnded Then
+								nodeStack.storage(UBound(nodeStack.storage)).tokens.Push("")
+								lastTokenEnded = False
+							End If
 							openQuote = char
 						ElseIf openQuote = char Then
 							openQuote = vbNullChar
@@ -136,11 +141,12 @@ Function ESDataRead(filename)
 						End If
 					ElseIf char <> vbLf Then
 						If openQuote = vbNullChar And AscW(char) <= 32 Then
-							' If the last token is empty, we already read at least one space after it.
-							If Len(nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast) <> 0 Then
-								nodeStack.storage(UBound(nodeStack.storage)).tokens.Push("")
-							End If
+							lastTokenEnded = True
 						Else
+							If lastTokenEnded Then
+								nodeStack.storage(UBound(nodeStack.storage)).tokens.Push("")
+								lastTokenEnded = False
+							End If
 							lastToken = nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast
 							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
 						End If
@@ -148,12 +154,6 @@ Function ESDataRead(filename)
 				End If
 			End If
 		Loop Until char = vbLf Or stream.EOS
-		' If a leading space was encountered (or the file is written with CRLF), there's an empty token at the end.
-		If UBound(nodeStack.storage) >= 0 Then
-			If Len(nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast) = 0 Then
-				nodeStack.storage(UBound(nodeStack.storage)).tokens.Pop
-			End If
-		End If
 	Loop
 
 	' Cleanup
@@ -181,21 +181,25 @@ Sub WriteNode(node, baseIndents, stream)
 	For i = 0 To tokenBound
 		quote = vbNullChar
 		Dim tokenLen: tokenLen = Len(node.tokens.storage(i))
-		Dim j: For j = 1 To tokenLen
-			Dim char: char = Mid(node.tokens.storage(i), j, 1)
-			If char = """" Then
-				quote = "`"
-				Exit For
-			ElseIf AscW(char) <= 32 Then
-				quote = """"
+		If tokenLen = 0 Then
+			stream.WriteText("""""")
+		Else
+			Dim j: For j = 1 To tokenLen
+				Dim char: char = Mid(node.tokens.storage(i), j, 1)
+				If char = """" Then
+					quote = "`"
+					Exit For
+				ElseIf AscW(char) <= 32 Then
+					quote = """"
+				End If
+			Next
+			If quote <> vbNullChar Then
+				stream.WriteText(quote)
 			End If
-		Next
-		If quote <> vbNullChar Then
-			stream.WriteText(quote)
-		End If
-		stream.WriteText(node.tokens.storage(i))
-		If quote <> vbNullChar Then
-			stream.WriteText(quote)
+			stream.WriteText(node.tokens.storage(i))
+			If quote <> vbNullChar Then
+				stream.WriteText(quote)
+			End If
 		End If
 		If i <> tokenBound Then
 			stream.WriteText(" ")

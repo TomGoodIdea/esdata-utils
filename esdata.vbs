@@ -132,7 +132,7 @@ Function ESDataRead(filename)
 							openQuote = vbNullChar
 						Else
 							lastToken = nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast
-							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken + char)
+							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
 						End If
 					ElseIf char <> vbLf Then
 						If openQuote = vbNullChar And AscW(char) <= 32 Then
@@ -142,7 +142,7 @@ Function ESDataRead(filename)
 							End If
 						Else
 							lastToken = nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast
-							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken + char)
+							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
 						End If
 					End If
 				End If

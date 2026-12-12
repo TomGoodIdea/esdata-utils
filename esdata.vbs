@@ -67,10 +67,14 @@ Function ESDataRead(filename)
 	Dim stream: Set stream = CreateObject("ADODB.Stream")
 	With stream
 		.CharSet = "utf-8"
+		.LineSeparator = 10 ' LF
 		.Open
 		.LoadFromFile(filename)
 	End With
 
+	Dim i
+	Dim line
+	Dim lineLen
 	Dim char
 	' openQuote handles both quotes and comments.
 	Dim openQuote
@@ -91,14 +95,16 @@ Function ESDataRead(filename)
 		isFirstDataChar = True
 		lastTokenEnded = True
 		openQuote = vbNullChar
-		Do
-			char = stream.ReadText(1)
+		line = stream.ReadText(-2) ' One line
+		lineLen = Len(line)
+		For i = 1 To lineLen
+			char = Mid(line, i, 1)
 			If char = "#" And openQuote = vbNullChar Then
 				openQuote = "#"
 			End If
 			If openQuote <> "#" Then
 				If Not foundData Then
-					If AscW(char) <= 32 Then
+					If AscW(char) >= 0 And AscW(char) <= 32 Then
 						indents = indents + 1
 					Else
 						foundData = True
@@ -140,7 +146,7 @@ Function ESDataRead(filename)
 							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
 						End If
 					ElseIf char <> vbLf Then
-						If openQuote = vbNullChar And AscW(char) <= 32 Then
+						If openQuote = vbNullChar And AscW(char) >= 0 And AscW(char) <= 32 Then
 							lastTokenEnded = True
 						Else
 							If lastTokenEnded Then
@@ -153,7 +159,7 @@ Function ESDataRead(filename)
 					End If
 				End If
 			End If
-		Loop Until char = vbLf Or stream.EOS
+		Next
 	Loop
 
 	' Cleanup
@@ -189,7 +195,7 @@ Sub WriteNode(node, baseIndents, stream)
 				If char = """" Then
 					quote = "`"
 					Exit For
-				ElseIf AscW(char) <= 32 Then
+				ElseIf AscW(char) >= 0 And AscW(char) <= 32 Then
 					quote = """"
 				End If
 			Next

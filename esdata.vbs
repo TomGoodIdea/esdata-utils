@@ -76,7 +76,6 @@ Function ESDataRead(filename)
 	Dim line
 	Dim lineLen
 	Dim char
-	' openQuote handles both quotes and comments.
 	Dim openQuote
 	' Indentation counters
 	Dim indents
@@ -100,62 +99,60 @@ Function ESDataRead(filename)
 		For i = 1 To lineLen
 			char = Mid(line, i, 1)
 			If char = "#" And openQuote = vbNullChar Then
-				openQuote = "#"
+				Exit For
 			End If
-			If openQuote <> "#" Then
-				If Not foundData Then
-					If AscW(char) >= 0 And AscW(char) <= 32 Then
-						indents = indents + 1
+			If Not foundData Then
+				If AscW(char) >= 0 And AscW(char) <= 32 Then
+					indents = indents + 1
+				Else
+					foundData = True
+				End If
+			End If
+			If foundData Then
+				' Update current node trackers.
+				If isFirstDataChar Then
+					isFirstDataChar = False
+					Dim newNode: Set newNode = New DataNode
+					If indents = 0 Then
+						ESDataRead.Push(newNode)
+						nodeStack.Stub 0, newNode
+						nodeIndents.Stub 0, indents
 					Else
-						foundData = True
+						Dim newIndex: newIndex = 0
+						Dim parent: For Each parent In nodeIndents.storage
+							If parent < indents Then
+								newIndex = newIndex + 1
+							End If
+						Next
+						nodeStack.storage(newIndex - 1).children.Push(newNode)
+						nodeStack.Stub newIndex, newNode
+						nodeIndents.Stub newIndex, indents
 					End If
 				End If
-				If foundData Then
-					' Update current node trackers.
-					If isFirstDataChar Then
-						isFirstDataChar = False
-						Dim newNode: Set newNode = New DataNode
-						If indents = 0 Then
-							ESDataRead.Push(newNode)
-							nodeStack.Stub 0, newNode
-							nodeIndents.Stub 0, indents
-						Else
-							Dim newIndex: newIndex = 0
-							Dim parent: For Each parent In nodeIndents.storage
-								If parent < indents Then
-									newIndex = newIndex + 1
-								End If
-							Next
-							nodeStack.storage(newIndex - 1).children.Push(newNode)
-							nodeStack.Stub newIndex, newNode
-							nodeIndents.Stub newIndex, indents
+				' Decide what to do with the new character.
+				If char = """" Or char = "`" Then
+					If openQuote = vbNullChar Then
+						If lastTokenEnded Then
+							nodeStack.storage(UBound(nodeStack.storage)).tokens.Push("")
+							lastTokenEnded = False
 						End If
+						openQuote = char
+					ElseIf openQuote = char Then
+						openQuote = vbNullChar
+					Else
+						lastToken = nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast
+						nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
 					End If
-					' Decide what to do with the new character.
-					If char = """" Or char = "`" Then
-						If openQuote = vbNullChar Then
-							If lastTokenEnded Then
-								nodeStack.storage(UBound(nodeStack.storage)).tokens.Push("")
-								lastTokenEnded = False
-							End If
-							openQuote = char
-						ElseIf openQuote = char Then
-							openQuote = vbNullChar
-						Else
-							lastToken = nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast
-							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
+				ElseIf char <> vbLf Then
+					If openQuote = vbNullChar And AscW(char) >= 0 And AscW(char) <= 32 Then
+						lastTokenEnded = True
+					Else
+						If lastTokenEnded Then
+							nodeStack.storage(UBound(nodeStack.storage)).tokens.Push("")
+							lastTokenEnded = False
 						End If
-					ElseIf char <> vbLf Then
-						If openQuote = vbNullChar And AscW(char) >= 0 And AscW(char) <= 32 Then
-							lastTokenEnded = True
-						Else
-							If lastTokenEnded Then
-								nodeStack.storage(UBound(nodeStack.storage)).tokens.Push("")
-								lastTokenEnded = False
-							End If
-							lastToken = nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast
-							nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
-						End If
+						lastToken = nodeStack.storage(UBound(nodeStack.storage)).tokens.GetLast
+						nodeStack.storage(UBound(nodeStack.storage)).tokens.SetLast(lastToken & char)
 					End If
 				End If
 			End If
